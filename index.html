@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code Bug Finder & Fixer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --low: #22c55e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+    }
+
+    .code-area {
+      font-family: 'Consolas', 'Courier New', monospace;
+      background-color: #0b1120;
+      color: #e2e8f0;
+      line-height: 1.5;
+      resize: none;
+      outline: none;
+    }
+
+    .tab-btn.active {
+      background-color: var(--accent);
+      color: #0b1120;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    .issue-card {
+      background-color: #0f172a;
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 0.5rem;
+      padding: 0.75rem 1rem;
+    }
+
+    .issue-critical { border-left-color: var(--critical); }
+    .issue-high { border-left-color: var(--high); }
+    .issue-medium { border-left-color: var(--medium); }
+    .issue-low { border-left-color: var(--low); }
+
+    iframe#previewFrame {
+      width: 100%;
+      flex: 1;
+      min-height: 440px;
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      background-color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="bg-[#0b1120] border-b border-slate-700 px-6 py-4 flex flex-wrap justify-between items-center gap-4">
+    <div>
+      <h1 class="text-xl font-bold tracking-wide text-slate-50">Code Bug Finder &amp; Fixer</h1>
+      <p class="text-sm text-slate-400">AI-Assisted HTML, CSS &amp; JavaScript Code Analyzer</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button id="loadSampleBtn" class="px-3.5 py-2 text-sm rounded-lg bg-slate-800 border border-slate-600 text-slate-100 hover:border-sky-400 transition">
+        Load Sample Buggy Code
+      </button>
+      <button id="analyzeBtn" class="px-3.5 py-2 text-sm font-semibold rounded-lg bg-sky-400 border border-sky-400 text-slate-950 hover:bg-sky-300 transition">
+        Analyze Code
+      </button>
+      <button id="fixBtn" class="px-3.5 py-2 text-sm rounded-lg bg-slate-800 border border-slate-600 text-slate-100 hover:border-sky-400 transition">
+        Auto-Fix Code
+      </button>
+      <button id="clearBtn" class="px-3.5 py-2 text-sm rounded-lg bg-slate-800 border border-slate-600 text-slate-100 hover:border-sky-400 transition">
+        Clear
+      </button>
+    </div>
+  </header>
+
+  <!-- Main 2-Column Grid -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 p-4 sm:p-6">
+    <!-- Left Card: Input Code -->
+    <section class="bg-slate-800 border border-slate-700 rounded-xl flex flex-col overflow-hidden min-h-[520px]">
+      <div class="px-4 py-3 border-b border-slate-700 bg-slate-900/50 flex justify-between items-center">
+        <h2 class="text-sm font-semibold text-slate-100">Input Code (HTML / CSS / JS)</h2>
+        <span id="lineCount" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300">0 lines</span>
+      </div>
+      <textarea id="codeInput" class="code-area flex-1 w-full p-4 text-sm" placeholder="Paste your HTML, CSS, and JavaScript code here..."></textarea>
+    </section>
+
+    <!-- Right Card: Analysis & Output -->
+    <section class="bg-slate-800 border border-slate-700 rounded-xl flex flex-col overflow-hidden min-h-[520px]">
+      <div class="px-4 py-3 border-b border-slate-700 bg-slate-900/50 flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-sm font-semibold text-slate-100">Analysis &amp; Output</h2>
+        <div class="flex gap-1.5">
+          <button class="tab-btn active px-3 py-1 text-xs rounded-md bg-slate-800 border border-slate-600 text-slate-200 hover:border-sky-400 transition" data-tab="issuesTab">
+            Bug Report
+          </button>
+          <button class="tab-btn px-3 py-1 text-xs rounded-md bg-slate-800 border border-slate-600 text-slate-200 hover:border-sky-400 transition" data-tab="fixedTab">
+            Fixed Code
+          </button>
+          <button class="tab-btn px-3 py-1 text-xs rounded-md bg-slate-800 border border-slate-600 text-slate-200 hover:border-sky-400 transition" data-tab="previewTab">
+            Live Preview
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Bug Report -->
+      <div id="issuesTab" class="tab-panel active p-4 gap-3">
+        <p class="text-sm text-slate-400 text-center mt-10">
+          Click <strong class="text-slate-200">Load Sample Buggy Code</strong> and then <strong class="text-slate-200">Analyze Code</strong> to see detected bugs grouped by severity.
+        </p>
+      </div>
+
+      <!-- Tab 2: Fixed Code -->
+      <div id="fixedTab" class="tab-panel">
+        <div class="px-4 py-2.5 border-b border-slate-700 bg-slate-900/40 flex justify-end gap-2">
+          <button id="copyFixedBtn" class="px-3 py-1.5 text-xs rounded-md bg-slate-700 border border-slate-600 text-slate-100 hover:border-sky-400 transition">
+            Copy Fixed Code
+          </button>
+          <button id="downloadFixedBtn" class="px-3 py-1.5 text-xs rounded-md bg-slate-700 border border-slate-600 text-slate-100 hover:border-sky-400 transition">
+            Download HTML
+          </button>
+        </div>
+        <textarea id="fixedOutput" readonly class="code-area flex-1 w-full p-4 text-sm" placeholder="Click Auto-Fix Code to generate the corrected HTML..."></textarea>
+      </div>
+
+      <!-- Tab 3: Live Preview -->
+      <div id="previewTab" class="tab-panel p-4">
+        <iframe id="previewFrame" title="Live Preview"></iframe>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="text-center text-xs text-slate-400 py-3 px-4 border-t border-slate-800 bg-[#0b1120]">
+    Built with HTML5, CSS3, JavaScript &amp; AI-Assisted Development (Gemini)
+  </footer>
+
+  <script>
+    // Sample buggy HTML code for Roast Toast Coast Cafe
+    const sampleCode = [
+      '<!DOCTYPE html>',
+      '<html lang="en">',
+      '<head>',
+      '  <title>Roast Toast Coast Cafe</title>',
+      '  <style>',
+      '    body {',
+      '      background-color: black;',
+      '      font-family: Arial, sans-serif;',
+      '      margin: 0;',
+      '      display: grid;',
+      '      grid-template-columns: 1fr 1fr;',
+      '      height: 100vh;',
+      '    }',
+      '    .content {',
+      '      display: flex;',
+      '      flex-direction: column;',
+      '      justify-content: center;',
+      '      align-items: center;',
+      '      padding: 20px;',
+      '    }',
+      '    .image-container {',
+      "      background-image: url('https://images.unsplash.com/photo-1514066558159-fc8c737ef259?q=80&w=2574&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8MHx8fA%3D%3D';",
+      '      background-size: cover;',
+      '      background-position: center;',
+      '      height: 100%;',
+      '    }',
+      '    .header-container {',
+      '      background-color: rgba(255, 255, 255, 0.1);',
+      '      border: 1px solid rgba(255, 255, 255, 0.3);',
+      '      border-radius: 15px;',
+      '      padding: 20px;',
+      '      margin-bottom: 20px;',
+      '      width: 90%;',
+      '      text-align: center;',
+      '      background: wheat;',
+      '    }',
+      '    header h1 { color: #FFCC00; font-size: 2.5em; margin-bottom: 10px; }',
+      '    header p { color: #FFFFFF; font-size: 1.2em; margin: 0; }',
+      '    .menu-section {',
+      '      background-color: #000000;',
+      '      color: #FFFFFF;',
+      '      padding: 10px;',
+      '      margin: 20px 0 20px 10%;',
+      '      width: 60%;',
+      '      border-radius: 10px;',
+      '      text-align: center;',
+      '    }',
+      '    .menu-section h2 { color: #FFCC00; cursor: pointer; }',
+      '    .menu-items { list-style: none; padding: 0; display: none; }',
+      '    .menu-items li { background: #222; color: #f7f7f7; padding: 10px; margin: 8px 0; border-radius: 5px; }',
+      '  </style>',
+      '</head>',
+      '<body>',
+      '  <div class="content">',
+      '    <div class="header-container">',
+      '      <h1>Welcome to the<br>Roast Toast Coast Cafe!</h1>',
+      '      <p>Where flavor meets the shore!</p>',
+      '    </div>',
+      '    <section class="menu-section">',
+      '      <h2 class="menu-toggle" onclick="toggleMenuItems()">Our Menu</h2>',
+      '      <ul class="menu-items">',
+      '        <li>Breezy Brews</li>',
+      '        <li>Toasty Delights</li>',
+      '        <li>Coastal Bites</li>',
+      '        <li>Sunset Sips</li>',
+      '      </ul>',
+      '    </section>',
+      '  </div>',
+      '  <div class="image-container"></div>',
+      '  <' + 'script>',
+      '    function toggleMenuItems() {',
+      "      const menuItems = document.querySelector('.menu-item');",
+      "      menuItems.style.display = menuItems.style.display === 'block' ? 'none' : 'block';",
+      '    }',
+      '  </' + 'script>',
+      '</body>',
+      '</html>'
+    ].join('\n');
+
+    // DOM References
+    const codeInput = document.getElementById('codeInput');
+    const fixedOutput = document.getElementById('fixedOutput');
+    const issuesTab = document.getElementById('issuesTab');
+    const previewFrame = document.getElementById('previewFrame');
+    const lineCount = document.getElementById('lineCount');
+    const copyFixedBtn = document.getElementById('copyFixedBtn');
+
+    function updateLineCount() {
+      const lines = codeInput.value ? codeInput.value.split('\n').length : 0;
+      lineCount.textContent = lines + (lines === 1 ? ' line' : ' lines');
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabId);
+      });
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.id === tabId);
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    codeInput.addEventListener('input', updateLineCount);
+
+    // Analyze HTML/CSS/JS code for common bugs
+    function analyzeCode(code) {
+      const issues = [];
+
+      // 1. Unclosed CSS url(...)
+      if (/url\([^)]*;/i.test(code)) {
+        issues.push({
+          severity: 'critical',
+          category: 'Syntax / Rendering',
+          title: 'Unclosed CSS url() function',
+          desc: 'A CSS background-image url(...) is missing its closing parenthesis ")", preventing the image from loading.',
+          fix: 'Add the closing ")" right before the semicolon.'
+        });
+      }
+
+      // 2. JavaScript querySelector class mismatch
+      const qsRegex = /querySelector\(\s*['"]\.([a-zA-Z0-9_-]+)['"]\s*\)/g;
+      let match;
+      while ((match = qsRegex.exec(code)) !== null) {
+        const cls = match[1];
+        const htmlClassRegex = new RegExp('class=["\'][^"\']*\\b' + cls + '\\b[^"\']*["\']');
+        if (!htmlClassRegex.test(code)) {
+          issues.push({
+            severity: 'critical',
+            category: 'Functionality',
+            title: 'JavaScript selector mismatch: .' + cls,
+            desc: "document.querySelector('." + cls + "') does not match any element class in the HTML, causing a null reference error when clicked.",
+            fix: "Update the selector to match the exact HTML class name (e.g., '." + cls + "s')."
+          });
+        }
+      }
+
+      // 3. CSS targets header h1 / header p without a <header> tag
+      if (/header\s+(h1|p)\s*\{/i.test(code) && !/<header[\s>]/i.test(code)) {
+        issues.push({
+          severity: 'high',
+          category: 'Structure / Styling',
+          title: 'CSS targets <header>, but no <header> tag exists',
+          desc: 'The stylesheet defines rules for "header h1" and "header p", but the HTML uses a generic <div class="header-container">.',
+          fix: 'Replace <div class="header-container">...</div> with a semantic <header class="header-container">...</header>.'
+        });
+      }
+
+      // 4. Conflicting background: wheat; overriding semi-transparent background-color
+      if (/background-color:\s*rgba\([^)]+\);[\s\S]{0,400}?background:\s*wheat;/i.test(code)) {
+        issues.push({
+          severity: 'medium',
+          category: 'Styling / Contrast',
+          title: 'Conflicting background property (background: wheat)',
+          desc: '"background: wheat;" overrides the intended semi-transparent background-color and reduces contrast against light text.',
+          fix: 'Remove "background: wheat;" from .header-container.'
+        });
+      }
+
+      // 5. Off-center margin on .menu-section
+      if (/margin:\s*20px\s+0\s+20px\s+10%;/i.test(code)) {
+        issues.push({
+          severity: 'medium',
+          category: 'Layout',
+          title: 'Off-center menu section margin',
+          desc: 'Using "margin: 20px 0 20px 10%;" shifts .menu-section off-center inside the centered flex container.',
+          fix: 'Change it to "margin: 20px 0;" for balanced centering.'
+        });
+      }
+
+      // 6. Missing <meta charset="UTF-8"> and viewport
+      if (!/<meta\s+charset=/i.test(code)) {
+        issues.push({
+          severity: 'low',
+          category: 'Best Practice',
+          title: 'Missing <meta charset="UTF-8">',
+          desc: 'Declaring UTF-8 ensures consistent character rendering across all browsers.',
+          fix: 'Add <meta charset="UTF-8" /> inside <head>.'
+        });
+      }
+
+      if (!/<meta\s+name=["']viewport["']/i.test(code)) {
+        issues.push({
+          severity: 'low',
+          category: 'Best Practice',
+          title: 'Missing responsive viewport meta tag',
+          desc: 'Without a viewport meta tag, mobile browsers may not scale the layout properly.',
+          fix: 'Add <meta name="viewport" content="width=device-width, initial-scale=1.0" /> inside <head>.'
+        });
+      }
+
+      // 7. Missing alt attributes on <img> tags
+      const imgTags = code.match(/<img\b[^>]*>/gi) || [];
+      if (imgTags.some(tag => !/\balt\s*=/i.test(tag))) {
+        issues.push({
+          severity: 'low',
+          category: 'Accessibility',
+          title: 'Image tag missing alt attribute',
+          desc: 'One or more <img> tags are missing descriptive alt text for screen readers.',
+          fix: 'Add an alt="..." attribute to every <img> tag.'
+        });
+      }
+
+      return issues;
+    }
+
+    // Automatically fix all detected issues
+    function autoFixCode(code) {
+      let fixed = code;
+
+      // 1. Fix missing closing parenthesis in CSS url(...)
+      fixed = fixed.replace(/(url\(\s*['"][^'"]+['"])\s*;/gi, '$1);');
+
+      // 2. Fix .menu-item -> .menu-items mismatch
+      if (/class=["'][^"']*\bmenu-items\b[^"']*["']/i.test(fixed)) {
+        fixed = fixed.replace(/querySelector\(\s*['"]\.menu-item['"]\s*\)/g, "querySelector('.menu-items')");
+      }
+
+      // 3. Replace <div class="header-container">...</div> with <header class="header-container">...</header>
+      if (/header\s+(h1|p)\s*\{/i.test(fixed) && /<div\s+class=["']header-container["']>/i.test(fixed)) {
+        fixed = fixed.replace(
+          /<div\s+class=["']header-container["']>([\s\S]*?)<\/div>/i,
+          '<header class="header-container">$1</header>'
+        );
+      }
+
+      // 4. Remove conflicting background: wheat;
+      fixed = fixed.replace(/[ \t]*background:\s*wheat;\s*\r?\n?/gi, '');
+
+      // 5. Center .menu-section margin
+      fixed = fixed.replace(/margin:\s*20px\s+0\s+20px\s+10%;/gi, 'margin: 20px 0;');
+
+      // 6. Add missing charset and viewport meta tags in <head>
+      if (!/<meta\s+charset=/i.test(fixed) && /<head>/i.test(fixed)) {
+        fixed = fixed.replace(/<head>/i, '<head>\n  <meta charset="UTF-8" />');
+      }
+      if (!/<meta\s+name=["']viewport["']/i.test(fixed) && /<meta\s+charset=/i.test(fixed)) {
+        fixed = fixed.replace(
+          /(<meta\s+charset=["'][^"']+["']\s*\/?>)/i,
+          '$1\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />'
+        );
+      }
+
+      return fixed;
+    }
+
+    function renderBugReport(issues) {
+      if (!issues.length) {
+        issuesTab.innerHTML = '<p class="text-sm text-emerald-400 text-center mt-10 font-medium">No common issues detected. Your code looks clean!</p>';
+        return;
+      }
+
+      const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+      issues.forEach(item => counts[item.severity]++);
+
+      const badgeStyles = {
+        critical: 'bg-red-500 text-white',
+        high: 'bg-orange-500 text-white',
+        medium: 'bg-yellow-400 text-slate-950',
+        low: 'bg-emerald-500 text-slate-950'
+      };
+
+      const summaryHtml =
+        '<div class="flex flex-wrap gap-2 mb-1">' +
+          '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-red-500 text-white">Critical: ' + counts.critical + '</span>' +
+          '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-orange-500 text-white">High: ' + counts.high + '</span>' +
+          '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-yellow-400 text-slate-950">Medium: ' + counts.medium + '</span>' +
+          '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-emerald-500 text-slate-950">Low: ' + counts.low + '</span>' +
+        '</div>';
+
+      const cardsHtml = issues.map(item =>
+        '<div class="issue-card issue-' + item.severity + '">' +
+          '<div class="flex justify-between items-center gap-2 mb-1">' +
+            '<h3 class="text-sm font-semibold text-slate-100">' + item.title + '</h3>' +
+            '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase shrink-0 ' + badgeStyles[item.severity] + '">' + item.severity + '</span>' +
+          '</div>' +
+          '<p class="text-xs text-slate-300 mb-1"><strong>Category:</strong> ' + item.category + '</p>' +
+          '<p class="text-xs text-slate-400 leading-relaxed">' + item.desc + '</p>' +
+          '<p class="text-xs text-sky-300 mt-1.5"><strong>Suggested Fix:</strong> ' + item.fix + '</p>' +
+        '</div>'
+      ).join('');
+
+      issuesTab.innerHTML = summaryHtml + cardsHtml;
+    }
+
+    // Button Event Listeners
+    document.getElementById('loadSampleBtn').addEventListener('click', () => {
+      codeInput.value = sampleCode;
+      updateLineCount();
+    });
+
+    document.getElementById('analyzeBtn').addEventListener('click', () => {
+      const code = codeInput.value.trim();
+      if (!code) {
+        issuesTab.innerHTML = '<p class="text-sm text-slate-400 text-center mt-10">Please paste code or click <strong class="text-slate-200">Load Sample Buggy Code</strong> first.</p>';
+        switchTab('issuesTab');
+        return;
+      }
+      renderBugReport(analyzeCode(code));
+      switchTab('issuesTab');
+    });
+
+    document.getElementById('fixBtn').addEventListener('click', () => {
+      const code = codeInput.value.trim();
+      if (!code) return;
+      const fixed = autoFixCode(code);
+      fixedOutput.value = fixed;
+      previewFrame.srcdoc = fixed;
+      switchTab('previewTab');
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      codeInput.value = '';
+      fixedOutput.value = '';
+      previewFrame.srcdoc = '';
+      issuesTab.innerHTML = '<p class="text-sm text-slate-400 text-center mt-10">Cleared. Paste code or click <strong class="text-slate-200">Load Sample Buggy Code</strong>.</p>';
+      updateLineCount();
+      switchTab('issuesTab');
+    });
+
+    copyFixedBtn.addEventListener('click', () => {
+      if (!fixedOutput.value) return;
+      fixedOutput.select();
+      try {
+        document.execCommand('copy');
+        copyFixedBtn.textContent = 'Copied!';
+        setTimeout(() => { copyFixedBtn.textContent = 'Copy Fixed Code'; }, 1500);
+      } catch (err) {
+        copyFixedBtn.textContent = 'Select & Copy';
+        setTimeout(() => { copyFixedBtn.textContent = 'Copy Fixed Code'; }, 1500);
+      }
+    });
+
+    document.getElementById('downloadFixedBtn').addEventListener('click', () => {
+      if (!fixedOutput.value) return;
+      const blob = new Blob([fixedOutput.value], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'fixed-code.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
